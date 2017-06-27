@@ -46,6 +46,8 @@ Various items can act as food or drink, which will cause the character's bladder
 
 # The Game Author's View
 
+The bladder/bowel system runs as a simulation that, by default, executes one tick each map step or combat round. In homage to D&D3e, the simulation is balanced around the idea that each tick is 6 seconds.
+
 ## Attributes and State
 Each character has the following attributes for both bladder and bowels:
 
@@ -82,8 +84,8 @@ Each character has the following attributes for both bladder and bowels:
     The internal name of the state is `night_diuresis`; the default is 0.25. Increase for characters who need
     to go frequently in the night.
 - *Night Threshold*
-    The fatigue threshold at which characters have a chance of waking up with the need to go.  
-    The internal name of the state is `night_threshold`; the default is 50. Increase for characters who tend
+    The fatigue threshold above which characters have a chance of waking up with the need to go.  
+    The internal name of the state is `night_threshold`; the default is 40. Increase for characters who tend
     to wet or soil the bed without waking up. Note that if you set this at 100, the character may wake up at
     the point of leaking; increase beyond 100 to _guarantee_ that the character will have a nighttime accident
     if they need to go in the night.
@@ -107,23 +109,101 @@ The OmoSystem code detects which status effects to use by text in the Note field
 
 The default OmoSystem game has these status effects already defined.
 
-Status effects, items, weapons, armor, and spells can have notes applied that will modify the character's current statistics. These notes take the format:
+Status effects, weapons, armor, items, and spells can have notes applied that will modify the character's current statistics. These notes take the format:
 
-    <OmoSystem:status:(bladder|bowel):(variable-name):(amount or %)[:(duration)]>
+    <OmoSystem:status:(bladder|bowel):(variable-name):(amount)>
 
 The `variable-name` can be any of the named stats above (including volume and fatigue!).  
-If the `amount` is a fixed number, it will increase the value by that exact amount; if it is followed by `%`, it will be a percent adjustment to the amount. Positive values increase by that percent, negative values decrease; thus, `100%` will double the value and `-50%` will halve it.  
-The `duration` is a number of ticks that the effect will persist. If this is `-`, the effect is _permanent_; if the duration is not present, the effect will apply as long as the associated game element.
+If the `amount` is a number followed by a % sign, it is a percentage adjustment, in the form of a _difference_ from 100%. Thus, an amount of `100%` will double the stat, and an amount of `-50%` will halve it. If the `amount` is just a number, it is a fixed offset from the stat's base value
 
-### Recommendations
-Effects that are directly on items should generally have a duration (unless they apply to `volume` or `fatigue`). Spells usually should _not_ have an effect directly applied unless they are a permanent adjustment; for time-limited effects, it usually makes more sense for the spell to apply a status effect. Most status effects, weapons, or armor don't need a duration; they apply as long as they are present and disappear when removed.
+For status effects, weapons, and armor, the effect persists until the status effect expires or the weapon or armor is unequipped. For items and spells, the effect is _permanent_; if you want items or spells that have a temporary effect, have them apply a status effect instead.
+
+If multiple temporary effects apply to the same stat at once, all percentages are added together and applied to the base stat, then all fixed offset are added to the result. Thus, if the character has a base bladder `capacity` of 480mL and has two effects with three modifiers of `bladder:capacity:-50%`, `bladder:capacity:10%`, and `bladder:capacity:120`, then their current `capacity` is
+
+    (480 * (100% - 50% + 10%)) + 120
+    (480 * 60%) + 120
+    288 + 120
+    408
 
 ## Characters
 
-Actors may have their initial bladder or bowel control modified by text in the Note field, in the following format:
+Actors, classes, and enemies may have their initial bladder or bowel control modified by text in the Note field, in the following format:
 
     <OmoSystem:character:(bladder|bowel):(modifier)>
 
-Notes can also be applied to character classes; if there are notes on both the class and the actor, they are cumulative.
+If an actor and the actor's class both have notes, the effects are cumulative.
 
-The `modifier` is either a sequence of `(variable-name):(amount or %)` as with effects, or a preset that automatically applies a collection of stats at once.
+The `modifier` is either a sequence of `(variable-name):(amount or %)` as with effects, or a preset that automatically applies a collection of stats at once. If multiple modifiers are present, they are resolved in the same manner as multiple temporary effects before modifying the default value. Thus, an actor with a note of
+
+    <OmoSystem:character:bladder:small>
+    <OmoSystem:character:bladder:capacity:-10%>
+
+will have a capacity of 336 mL (70% of normal).
+
+The following presets exist and can be applied to either bladder or bowels.
+
+- `large`: `capacity:20%`
+- `small`: `capacity:-20%`
+- `strong`: `weakness:-1`
+- `weak`: `weakness:1`
+- `urgent`: `threshold:50`
+- `very-urgent`: `threshold:70`
+- `no-warning`: `threshold:120`
+- `can-stop`: `stopping:-10`
+- `leaky`: `stopping:10`
+- `fast-metabolism`: `diuresis:50%`
+- `bedwetter`: `night_diuresis:50%`
+- `non-waking`: `night_threshold:40`
+
+# Scripting
+
+The following script commands exist for game authors to exercise more control over the bladder/bowel system or to do things that are beyond the scope of database notes.
+
+`OmoSystem::simulate(actor_id, ticks, options)`
+Immediately run the simulation for the specified `actor_id`, for the number of ticks specified in `ticks`, with the specified `options`. This is suitable for cutscenes, such as attending class in school or sleeping in the inn. If `actor_id` is `nil`, the simulation will be run for the whole party. If `ticks` is `nil`, it will look in a variable to determine how many ticks to run; if it cannot find the variable, it will run one tick.
+
+`OmoSystem::simulate_on_move(ticks, options)`
+On each party movement, run the above `simulate` command for the whole party each time the player moves. This should generally be run in a self-deleting autorun event, so as to start the simulation when the map loads.
+
+For the above commands, the `options` parameter is a hash which defines the following keys:
+- `break_switch`
+    End the simulation prematurely if something "interesting" occurs (by default, if a character's desperation
+    state changes or they start leaking) and set the specified switch (by numeric ID or string name) to true.
+- `break_self_switch`  
+    End the simulation prematurely if something "interesting" occurs (by default, if a character's desperation
+    state changes or they start leaking) and set the specified self switch to true. Both `break_switch` and
+    `break_self_switch` can be specified, and both switches will be set on break.
+- `ticks_variable`  
+    The name (if a string) or ID (if a number) of a variable that will contain the number of ticks to run. If
+    the number of ticks was specified in the call to `simulate`, the variable will be set to this value before
+    starting the simulation; if the number of ticks was `nil`, the existing value of the variable will be used.
+    When the method ends, the variable is set to the number of ticks remaining.
+- `night`  
+    If set to `true`, the simulation runs in night mode. The characters' bladder and bowel fill rates
+    are modified by their `night_diuresis` stat, and instead of breaking when the desperation state changes, it
+    has a chance to break when their fatigue goes above the right `night_threshold`. It will _not_ break on
+    leaking.
+- `text_on_change`  
+    If set to `true`, an individual line of text will be sent to the player each time a character's desperation
+    state changes or they leak. If not set, this will default to `false` if the number of ticks to run is
+    greater than 1 and neither of the `break` options is set, or `true` otherwise.
+- `text_on_summary`  
+    If set to `true`, text will be sent to the player summarizing all the things that occurred during the
+    simulation. If not set, this will default to `true` if the number of ticks to run is
+    greater than 1 and neither of the `break` options is set, or `false` otherwise.
+
+An empty hash `{}` can be passed to use the defaults.
+
+## Sample scenarios:
+
+**Scenario:** Simulate a one-hour class session for one character where no bathroom breaks are allowed, and summarize whether they had an accident during class.
+- **Code:** `OmoSystem::simulate(3, 600, {})`
+- **Explanation:** This call will run the simulation for 600 ticks (one hour at 6 seconds per tick) for actor 3. It will use the default options; since there was more than one tick and no `break` option was set, it will send text summarizing what happened to the character (what desperation state they were in at the end of the period and how much, if any, they may have leaked).
+
+**Scenario:** Sleep at the inn, pausing the simulation if anyone wakes up needing to go to the bathroom.
+-- **Code:** `OmoSystem::simulate(nil, 4800, {"night" => true, "break_switch" => "Wake at night", "ticks_variable" => "Nighttime remaining"})`
+-- **Explanation:** This call will run for eight hours in night mode. If a character wakes up needing the bathroom during that time, the simulation will stop and set the "Wake at night" variable to true, with the number of ticks remaining in "ticks_variable".
+
+**Scenario:** In the previous scenario, a character woke up to go to the bathroom. Finish running the rest of the  night.
+-- **Code:** `OmoSystem::simulate(nil, nil, {"night" => true, "break_switch" => "Wake at night", "ticks_variable" => "Nighttime remaining"})`
+-- **Explanation:** This time, the number of ticks was not specified, so the number of ticks left over from the previous call is used. If no one wakes up this time, the "Wake at night" switch will be false and the "Nighttime remaining" variable will be 0.
