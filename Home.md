@@ -27,7 +27,7 @@ The design goals of OmoSystem are:
 
 ## Features
 The following features are planned for OmoSystem:
-- **Bladder/bowel simulation**  
+- **[[Bladder/bowel simulation]]**  
     This is the core - without this, there is nothing else. Characters' bladder and bowels will fill,
     things will happen when they start needing to go, and if they go long without a toilet, they will start
     leaking and eventually have an accident. Characters can be made incontinent in varying degrees and in
