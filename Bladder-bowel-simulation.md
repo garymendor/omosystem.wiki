@@ -39,8 +39,13 @@ In combat, characters who need to go will get an additional "Bathroom" action se
 - *Pee* or *Poop*  
     The character lets go. If they didn't use _Underwear Down_ first, of course, their underwear takes
     potty damage. They get the appropriate status effect.
+- *Stop Peeing* or *Stop Pooping*  
+    If the character is already peeing or pooping, attempts to stop doing so. This can fail, and is more 
+    likely to fail the longer the character was going.
 - *Keep Going*  
     If the character is already peeing or pooping, they continue to do so.
+
+## Food and Drink
 
 Various items can act as food or drink, which will cause the character's bladder or bowels to fill faster. There is a delay from the time the character consumes the meal, after which it increases the character's need at a steady rate. Diuretics and laxatives can increase the rate of _all_ meals previously consumed.
 
@@ -124,6 +129,27 @@ If multiple temporary effects apply to the same stat at once, all percentages ar
     (480 * 60%) + 120
     288 + 120
     408
+
+## Food and Drink
+
+Items that act as food or drink (or spells that cause the same effects) modify the bladder or bowel volume incrementally rather than instantly. This is modeled by having foodstuffs start in the "stomach" state, remain there for a period of time; move to the "digestion" state for a period of time; and finally, move to the "absorption" state. The bladder and bowels are only updated during the absorption phase. (The reason for separate "stomach" and "digestion" states is to allow the possibility for the stomach being full.)
+
+Items with a food value can have the following note applied:
+
+    <OmoSystem:meal:(bladder|bowel):(volume):(stomach_time):(digestion_time):(absorption_time)>
+
+Liquids will modify the `bladder`, while solids will modify the `bowel`. All times are in ticks.
+
+If the current character's diuresis rate is other than 1, the times given are scaled accordingly. For example, if the diuresis rate is 3, three ticks will be deducted from the food state times instead of 1.
+
+Some examples based on real-world numbers:
+
+*Glass of water:* `<OmoSystem:meal:bladder:240:50:250:1200>`  
+Represents a typical (240mL) glass of water.  
+*Hamburger:* `<OmoSystem:meal:bowel:240:1200:21600:1200>`  
+Represents a typical hamburger.
+
+_Editor's note: I am considering implementing capacity systems for both the stomach and digestion phases. Exceeding stomach capacity would trigger a "Bloated" status effect, and exceeding the much larger digestion capacity would immediately move some excess volume into the absorption phase. This latter effect would better simulate a recent solid meal pushing older meals through the colon, i.e. needing to poop soon after eating even though the meal you actually ate isn't due out until tomorrow._
 
 ## Characters
 
