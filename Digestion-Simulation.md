@@ -96,7 +96,7 @@ Being a _very_ long and narrow tube, the small intestine cannot be modeled as a 
 
 There are two processes at play in the small intestine - absorption of nutrition and absorption of water. We will model nutrition absorption simply as a steady rate of removal of nutrition volume from the chyme such that it will be all gone by the end; this is an oversimplification, but it'll do. (For now, we'll ignore hunger, but we could later try to model that by having the bloodstream receive the nutrition and then use the bloodstream's nutrition level to determine hunger.)
 
-Absorption of water primarily proceeds by osmosis, which means that the rate of transfer of fluid between the small intestine and the bloodstream will be proportional to the difference in concentration ratios. Since our model meal and the percentage of water in feces by volume are both around 80%, we're going to assume that is also the bloodstream's default concentration (we'll go more into that when we model the bloodstream).
+Absorption of water primarily proceeds by osmosis, which means that the rate of transfer of fluid between the small intestine and the bloodstream will be proportional to the difference in concentration ratios, modified by their relative pressure. Since our model meal and the percentage of water in feces by volume are both around 80%, we're going to assume that the normal bloodstream's concentration and pressure are such that the target concentration in the intestines is 80%.
 
 If it takes 5 minutes for 480mL of water to be absorbed<sup>(2)</sup>, that means the diffusion rate is such that at a concentration difference of 20%, the diffusion rate is 480mL/5min, or 9.6mL/tick; thus, the diffusion rate is 48mL/tick multiplied by the difference in concentration ratios.
 
@@ -123,7 +123,7 @@ The algorithm will be:
       _chamber.nutrition = _chamber.nutrition * (@chambers.count - index - 1) / @chambers.count
 
       # Transfer water
-      _concentration_diff = @body.concentration - _chamber.liquid / \
+      _concentration_diff = @body.concentration_for_intestine - _chamber.liquid / \
         (_chamber.liquid + _chamber.nutrition + _chamber.roughage)
       _liquid_amount = _concentration_diff * @diffusion
       _chamber.liquid = _chamber.liquid + _liquid_amount
@@ -164,3 +164,17 @@ One last oversimplification: In the real world, feces is transferred from the si
 ### Bloodstream
 The bloodstream is the (literal) mass transit system of the body. For our purposes, the aspect of the bloodstream we're interested in modeling is hydration - the amount of water in the body.
 
+The human body has 5 liters of blood, and blood plasma is 92% water (plus blood cells, but those don't affect osmosis with the intestines and kidneys). We're going to model the bloodstream as just a container of liquid with a fixed volume of solids.
+
+The transfer rate between the bloodstream and intestines is modified by multiplying the current liquid/volume ratio by a fixed factor before reporting it to the intestines.
+
+Finally, the rate of transfer to the bladder is also based on the current ratio (more later)
+
+The properties of the bloodstream are:
+- `intestine_ratio`: 0.87
+- `solids`: 400mL
+- Transient property: `liquid`
+
+    def concentration_for_intestine
+      (@liquid * @intestine_ratio) / (@liquid + @solids)
+    end
