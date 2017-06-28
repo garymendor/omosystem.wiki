@@ -11,9 +11,9 @@ To avoid the tedium of having to explicitly eat or drink, the game author may co
 ## Configuring Items
 Items can have the following note applied which will cause them to be treated as food or drink when used:
 
-    <OmoSystem:meal:(bladder|bowel):(volume):(stomach_time):(digestion_time):(absorption_time)>
+    <OmoSystem:meal:(liquid):(calories):(roughage)>
 
-Liquids will modify the `bladder`, while solids will modify the `bowel`. All times are in ticks. An item can have multiple notes of either kind.
+A meal has a `liquid` volume, a volume of digestible `calories`, and a volume of `roughage` (drinks will be primarily liquid). Poop will be roughly 
 
 You can also cause characters to eat and drink directly in script without setting up an explicit database item:
 
@@ -32,6 +32,7 @@ References used in the below analysis:
 1. [Food's journey through the digestive system](https://www.sciencelearn.org.nz/resources/1849-food-s-journey-through-the-digestive-system)
 2. [An Explanation of Water and Your Body](https://thecoffeelicious.com/an-explanation-of-water-and-your-body-e8edf9071b0f)
 3. [Volume to Weight: pickle relish, hamburger](http://www.aqua-calc.com/calculate/food-volume-to-weight/substance/pickle-blank-relish-coma-and-blank-hamburger)
+4. [Physics, Poop, and Questionable Medicine](http://scienceblogs.com/builtonfacts/2009/04/30/physics-poop-and-questionable/)
 
 ## Object Model
 
@@ -40,7 +41,7 @@ _Food_ in the digestive system will consist of four components - `liquid`, `calo
 
 Based on reference (3), 240mL of hamburger with pickle relish consists of 149.13mL of water and 7.8g of dietary fiber (assuming that's all cellulose at a density of 1.5g/cm<sup>3</sup>, that's 5.2mL of fiber). That leaves 85.67mL of digestible material; lacking any better understanding, we'll assume about half of that needs stomach digestion and half can be absorbed by the small intestine. That gives our hamburger liquid:calories:nutrition:roughage values of 149:43:43:5. This will be our baseline food for analyzing the rest of the system. As a full meal, we will add 240mL of liquid, so the total meal will be 389:43:43:5.
 
-The digestive system itself consists of the _stomach_, _small intestine_, _large intestine_, _body_, _bladder_, and _rectum_. Food will be transferred between these elements as the digestion process proceeds.
+The digestive system itself consists of the _stomach_, _small intestine_, _large intestine_, _bloodstream_, _bladder_, and _rectum_. Food will be transferred between these elements as the digestion process proceeds.
 
 ### Stomach
 This is where food enters the system; its purpose is to break down digestible components into a form that can be absorbed further down the system. The stomach doesn't absorb anything into the bloodstream, so the small intestine is the only transfer destination from here.
@@ -65,21 +66,101 @@ The stomach will be modeled as follows:
 
 The algorithm will be:
 
-    # Digest food
-    _digested = (@calories > @digestion_rate) ? @digestion_rate : @calories
-    @calories = @calories - _digested
-    @nutrition = @nutrition + _digested
-    # Determine how much food to move
-    _solid_volume = @nutrition + @roughage
-    _movable_volume = _solid_volume + @liquid
-    return if _movable_volume < 0.1 # Be safe
-    _transfer_volume = @liquid_rate * Math.exp(_solid_volume * @solid_exponent / _movable_volume)
-    _transfer_volume = (_transfer_volume > _movable_volume) ? _movable_volume : _transfer_volume
-    # Move food
-    _liquid_transfer = _transfer_volume * @liquid / _movable_volume
-    _nutrition_transfer = _transfer_volume * @nutrition / _movable_volume
-    _roughage_transfer = _transfer_volume * @roughage / _movable_volume
-    @liquid = @liquid - _liquid_transfer
-    @nutrition = @nutrition - _nutrition_transfer
-    @roughage = @roughage - _roughage_transfer
-    send_to_small_intestine(_liquid_transfer, _nutrition_transfer, _roughage_transfer)
+    def simulate_stomach
+      # Digest food
+      _digested = (@calories > @digestion_rate) ? @digestion_rate : @calories
+      @calories = @calories - _digested
+      @nutrition = @nutrition + _digested
+    
+      # Determine how much food to move
+      _solid_volume = @nutrition + @roughage
+      _movable_volume = _solid_volume + @liquid
+      return if _movable_volume < 0.1 # Be safe
+      _transfer_volume = @liquid_rate * Math.exp(_solid_volume * @solid_exponent / _movable_volume)
+      _transfer_volume = (_transfer_volume > _movable_volume) ? _movable_volume : _transfer_volume
+    
+      # Move food
+      _liquid_transfer = _transfer_volume * @liquid / _movable_volume
+      _nutrition_transfer = _transfer_volume * @nutrition / _movable_volume
+      _roughage_transfer = _transfer_volume * @roughage / _movable_volume
+      @liquid = @liquid - _liquid_transfer
+      @nutrition = @nutrition - _nutrition_transfer
+      @roughage = @roughage - _roughage_transfer
+      @small_intestine.receive(_liquid_transfer, _nutrition_transfer, _roughage_transfer)
+    end
+
+### Small intestine
+The small intestine takes digested food from the stomach, absorbs nutrition (and optionally water), and passes the remainder to the large intestine. The two destinations for volume out of the small intestine are the _bloodstream_ (liquid and nutrition) and the _large intestine_ (liquid and roughage).
+
+Being a _very_ long and narrow tube, the small intestine cannot be modeled as a single compartment like the stomach was. Rather, we will model it as a series of chambers, each of which moves its contents (_chyme_) from one to the next, and from the last to the large intestine.
+
+There are two processes at play in the small intestine - absorption of nutrition and absorption of water. We will model nutrition absorption simply as a steady rate of removal of nutrition volume from the chyme such that it will be all gone by the end; this is an oversimplification, but it'll do. (For now, we'll ignore hunger, but we could later try to model that by having the bloodstream receive the nutrition and then use the bloodstream's nutrition level to determine hunger.)
+
+Absorption of water primarily proceeds by osmosis, which means that the rate of transfer of fluid between the small intestine and the bloodstream will be proportional to the difference in concentration ratios. Since our model meal and the percentage of water in feces by volume are both around 80%, we're going to assume that is also the bloodstream's default concentration (we'll go more into that when we model the bloodstream).
+
+If it takes 5 minutes for 480mL of water to be absorbed<sup>(2)</sup>, that means the diffusion rate is such that at a concentration difference of 20%, the diffusion rate is 480mL/5min, or 9.6mL/tick; thus, the diffusion rate is 48mL/tick multiplied by the difference in concentration ratios.
+
+Food spends 3 to 5 hours in the small intestine<sup>(1)</sup>, and the maximum volume of the small intestine can be estimated as about 3 liters<sup>(4)</sup>. If we assume the small intestine can process its full volume in three hours, that means that the _maximum_ flow rate is 1000mL/hour or (rounding) 1.2mL/tick. Let's say that the flow rate is proportional to the existing volume, so if a chamber is half full, it'll only move to the next chamber at 0.6mL/tick; thus, a given meal always takes 3 hours to process.
+
+We will model bulk laxatives by applying an offset to the concentration rates (treat the intestines' water concentration as lower than it is, so that the intestinal contents balance out at a higher proportion of fluids) and stimulant laxatives by increasing the base flow rate directly.
+
+We will model the small intestine as a series of four chambers with a maximum volume of 750mL each.
+
+The small intestine as a whole has the following properties:
+- `volume`: 750mL
+- `diffusion`: 48mL/tick
+- `flow`: 1.2mL/tick
+
+Each chamber of the small intestine has:
+- Transient properties: `liquid`, `nutrition`, `roughage`
+
+The algorithm will be:
+
+    def simulate_chamber(index)
+      _chamber = @chambers[index]
+
+      # Absorb nutrition
+      _chamber.nutrition = _chamber.nutrition * (@chambers.count - index - 1) / @chambers.count
+
+      # Transfer water
+      _concentration_diff = @body.concentration - _chamber.liquid / \
+        (_chamber.liquid + _chamber.nutrition + _chamber.roughage)
+      _liquid_amount = _concentration_diff * @diffusion
+      _chamber.liquid = _chamber.liquid + _liquid_amount
+      @body.receive(-_liquid_amount)
+
+      # Move through small intestine
+      _total_volume = _chamber.liquid + _chamber.nutrition + _chamber.roughage
+      _transfer_amount = @flow * _total_volume / @volume
+    
+      _liquid_transfer = _transfer_volume * _chamber.liquid / _movable_volume
+      _nutrition_transfer = _transfer_volume * _chamber.nutrition / _movable_volume
+      _roughage_transfer = _transfer_volume * _chamber.roughage / _movable_volume
+      _chamber.liquid = _chamber.liquid - _liquid_transfer
+      _chamber.nutrition = _chamber.nutrition - _nutrition_transfer
+      _chamber.roughage = _chamber.roughage - _roughage_transfer
+    
+      if (index + 1 < @chambers.count) then
+        _next_chamber = @chambers[index+1]
+        _next_chamber.liquid = _next_chamber.liquid + _liquid_transfer
+        _next_chamber.nutrition = _next_chamber.nutrition + _nutrition_transfer
+        _next_chamber.roughage = _next_chamber.roughage + _roughage_transfer
+      else
+        @large_intestine.receive(_liquid_transfer, _roughage_transfer)
+      end
+   end
+
+### Large intestine
+The large intestine, in the real world, reclaims water from the small intestine's contents and performs fermentation on undigested food. In our simplified model, the large intestine contains only liquid and roughage, and exists mostly to provide a time delay between small intestine and rectum. The large intestine's input is the _small intestine_, and its outputs are the _bloodstream_ (liquid) and the _rectum_ (liquid and roughage).
+
+The large intestine's volume is 5 liters<sup>(4)</sup>, and food spends 36 hours in the large intestine<sup>(1)</sup>. We'll model the large intestine with the same formula as the small intestine, minus the nutrition, but this time the `volume` is 1250mL per chamber and the base flow rate is 5000mL/36 hours, rounded to 0.24mL/tick.
+
+Bulk laxatives, again, will modify the large intestine's effective concentration, and stimulant laxatives the base flow rate.
+
+If we wanted to model diarrhea and constipation, we could have the rectum continue to keep track of the liquid/roughage ratio. For now, the liquid and roughage volumes will simply be summed together as feces volume before being transferred to the rectum.
+
+One last oversimplification: In the real world, feces is transferred from the sigmoid colon to the rectum in a mass movement<sup>(1)</sup>. For now, we're going to ignore that and have it trickle in small increments per tick, the way it does for the bladder. We may change that later if it turns out that modeling a mass movement will make for a better representation of defecation urgency.
+
+### Bloodstream
+The bloodstream is the (literal) mass transit system of the body. For our purposes, the aspect of the bloodstream we're interested in modeling is hydration - the amount of water in the body.
+
