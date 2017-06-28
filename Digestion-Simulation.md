@@ -17,7 +17,7 @@ Liquids will modify the `bladder`, while solids will modify the `bowel`. All tim
 
 You can also cause characters to eat and drink directly in script without setting up an explicit database item:
 
-`OmoSystem::consume_meal(actor_id, meal_note, delay)`
+`OmoSystem::consume_meal(actor_id, meal_note, delay)`  
 Causes the specified `actor_id` to consume a food or drink item with the statistics specified in `meal_note`. If `delay` is not `nil`, then the meal item will not be consumed until that many ticks have passed.
 
 I am still trying to devise a system for setting up a regular meal schedule; the challenge is making sure it's easy to revise the schedule later. For now, the `delay` option on `consume_meal` may be enough if you want to simulate a non-adventurer's food and drink schedule.
