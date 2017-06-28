@@ -27,12 +27,13 @@ The design goals of OmoSystem are:
 
 ## Features
 The following features are planned for OmoSystem:
-- **[[Bladder/bowel simulation]]**  
+- **[[Bladder and Bowel Simulation]]**  
     This is the core - without this, there is nothing else. Characters' bladder and bowels will fill,
     things will happen when they start needing to go, and if they go long without a toilet, they will start
     leaking and eventually have an accident. Characters can be made incontinent in varying degrees and in
     semi-realistic ways - and their starting level of bladder and bowel control can be modified in-game by
-    character advancement, spells, items, and status effects.
+    character advancement, spells, items, and status effects. Characters will be able to
+    [[eat and drink|Digestion-Simulation]], and this will have a reasonable effect on their bathroom needs.
 - **Underwear**  
     Underwear will be simulated in considerable detail, with stats that can be used to customize how
     underwear reacts when the character goes to the bathroom in them. You'll be able to make everything from
