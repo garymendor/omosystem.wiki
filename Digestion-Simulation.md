@@ -43,6 +43,33 @@ Based on reference (3), 240mL of hamburger with pickle relish consists of 149.13
 
 The digestive system itself consists of the _stomach_, _small intestine_, _large intestine_, _bloodstream_, _bladder_, and _rectum_. Food will be transferred between these elements as the digestion process proceeds.
 
+### Containers
+All containers (stomach, small intestine, etc.) will have a standard interface (set of methods or accessors) that they expose to other containers; as with Ruby in general, this is a duck-type in the sense that containers are supposed to expose the appropriate methods, or at least as many as their type of container is expected to support. In Ruby terms, all containers should expose at least the following interface:
+
+    class IContainer
+      # The current volume of liquid, in mL.
+      attr_reader :liquid
+      # The current volume of undigested calories, in mL.
+      attr_reader :calories
+      # The current volume of digested calories, in mL.
+      attr_reader :nutrition
+      # The current volume of roughage, in mL.
+      attr_reader :roughage
+    
+      # The primary output target, i.e. which container will receive output.
+      attr_accessor :output_target
+
+      # Receive new content.
+      def receive(liquid, calories, nutrition, roughage)
+      end
+    
+      # Run a single step of the simulation.
+      def simulate
+      end
+    end
+
+Note that some containers need not expose all of the current-volume properties (for example, nothing downstream of the stomach exposes a `calories` property, as the stomach is supposed to convert all `calories` to `nutrition`, and nothing downstream of the small intestine exposes `nutrition`, as the small intestine absorbs all `nutrition`.)
+
 ### Stomach
 This is where food enters the system; its purpose is to break down digestible components into a form that can be absorbed further down the system. The stomach doesn't absorb anything into the bloodstream, so the small intestine is the only transfer destination from here.
 
