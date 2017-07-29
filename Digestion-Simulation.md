@@ -57,7 +57,10 @@ All containers (stomach, small intestine, etc.) will have a standard interface (
       attr_reader :roughage
     
       # The primary output target, i.e. which container will receive output.
-      attr_accessor :output_target
+      attr_reader :output_target
+    
+      # Sets up the container; generally, +simulate+ will fail unless this method is called.
+      def setup(output_target, modifiers)
 
       # Receive new content.
       def receive(liquid, calories, nutrition, roughage)
@@ -68,7 +71,7 @@ All containers (stomach, small intestine, etc.) will have a standard interface (
       end
     end
 
-Note that some containers need not expose all of the current-volume properties (for example, nothing downstream of the stomach exposes a `calories` property, as the stomach is supposed to convert all `calories` to `nutrition`, and nothing downstream of the small intestine exposes `nutrition`, as the small intestine absorbs all `nutrition`.)
+Note that some containers need not expose all of the current-volume properties (for example, nothing downstream of the stomach exposes a `calories` property, as the stomach is supposed to convert all `calories` to `nutrition`, and nothing downstream of the small intestine exposes `nutrition`, as the small intestine absorbs all `nutrition`.) Additionally, some containers have more than one output target (the _small intestine_ outputs to both the _bloodstream_ and the _large intestine_); if so, the `setup` method will contain an additional required parameter for the secondary output target.
 
 ### Stomach
 This is where food enters the system; its purpose is to break down digestible components into a form that can be absorbed further down the system. The stomach doesn't absorb anything into the bloodstream, so the small intestine is the only transfer destination from here.
